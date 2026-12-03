@@ -1,0 +1,319 @@
+// EVA RESTO AND COFFEE - Order System
+// Prisma schema for MySQL 8
+// Conventions:
+//  - All money values are stored as Int (Rupiah, no decimals).
+//  - All timestamps are stored in UTC (DATETIME(3)) and rendered as WIB in the API.
+//  - Every table has createdAt / updatedAt.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  CASHIER
+}
+
+enum OptionGroupType {
+  SINGLE
+  MULTIPLE
+}
+
+enum VoucherType {
+  PERCENT
+  FIXED
+}
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+  DELIVERY
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASHIER
+  ONLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum CashMethod {
+  CASH
+  EDC
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(190)
+  passwordHash String   @db.VarChar(255)
+  role         Role     @default(CASHIER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.DateTime(3)
+  updatedAt    DateTime @updatedAt @db.DateTime(3)
+
+  refreshTokens    RefreshToken[]
+  paymentsReceived Payment[]      @relation("PaymentReceivedBy")
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique @db.VarChar(255)
+  expiresAt DateTime  @db.DateTime(3)
+  revokedAt DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(80)
+  slug      String   @unique @db.VarChar(90)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  items MenuItem[]
+
+  @@index([isActive, sortOrder])
+  @@map("categories")
+}
+
+model MenuItem {
+  id           Int       @id @default(autoincrement())
+  categoryId   Int
+  name         String    @db.VarChar(140)
+  slug         String    @unique @db.VarChar(150)
+  description  String?   @db.Text
+  price        Int
+  imageUrl     String?   @db.VarChar(500)
+  isAvailable  Boolean   @default(true)
+  isBestSeller Boolean   @default(false)
+  isSpicy      Boolean   @default(false)
+  isVegetarian Boolean   @default(false)
+  sortOrder    Int       @default(0)
+  deletedAt    DateTime? @db.DateTime(3)
+  createdAt    DateTime  @default(now()) @db.DateTime(3)
+  updatedAt    DateTime  @updatedAt @db.DateTime(3)
+
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  optionGroups OptionGroup[]
+  orderItems   OrderItem[]
+
+  @@index([categoryId, deletedAt])
+  @@index([deletedAt, sortOrder])
+  @@index([isAvailable, deletedAt])
+  @@index([isBestSeller, deletedAt])
+  @@index([name])
+  @@map("menu_items")
+}
+
+model OptionGroup {
+  id         Int             @id @default(autoincrement())
+  menuItemId Int
+  name       String          @db.VarChar(80)
+  type       OptionGroupType
+  isRequired Boolean         @default(false)
+  minSelect  Int             @default(0)
+  maxSelect  Int             @default(1)
+  createdAt  DateTime        @default(now()) @db.DateTime(3)
+  updatedAt  DateTime        @updatedAt @db.DateTime(3)
+
+  menuItem MenuItem       @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  choices  OptionChoice[]
+
+  @@unique([menuItemId, name])
+  @@index([menuItemId])
+  @@map("option_groups")
+}
+
+model OptionChoice {
+  id          Int      @id @default(autoincrement())
+  groupId     Int
+  name        String   @db.VarChar(80)
+  priceDelta  Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @db.DateTime(3)
+
+  group OptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, name])
+  @@index([groupId, isAvailable])
+  @@map("option_choices")
+}
+
+// ---------------------------------------------------------------------------
+// Vouchers & settings
+// ---------------------------------------------------------------------------
+
+model Voucher {
+  id          Int         @id @default(autoincrement())
+  code        String      @unique @db.VarChar(40)
+  type        VoucherType
+  value       Int
+  minOrder    Int         @default(0)
+  maxDiscount Int?
+  quota       Int?
+  usedCount   Int         @default(0)
+  startsAt    DateTime    @db.DateTime(3)
+  endsAt      DateTime    @db.DateTime(3)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now()) @db.DateTime(3)
+  updatedAt   DateTime    @updatedAt @db.DateTime(3)
+
+  orders Order[]
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("vouchers")
+}
+
+model Setting {
+  key       String   @id @db.VarChar(64)
+  value     String   @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  @@map("settings")
+}
+
+// ---------------------------------------------------------------------------
+// Orders
+// ---------------------------------------------------------------------------
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  code            String      @unique @db.VarChar(24)
+  trackingToken   String      @unique @db.VarChar(64)
+  idempotencyKey  String?     @unique @db.VarChar(120)
+  customerName    String      @db.VarChar(120)
+  customerPhone   String      @db.VarChar(24)
+  tableNumber     Int?
+  orderType       OrderType
+  deliveryAddress String?     @db.Text
+  notes           String?     @db.Text
+  subtotal        Int
+  discountAmount  Int         @default(0)
+  taxAmount       Int
+  serviceAmount   Int
+  totalAmount     Int
+  voucherId       Int?
+  voucherCode     String?     @db.VarChar(40)
+  status          OrderStatus @default(PENDING)
+  cancelReason    String?     @db.VarChar(255)
+  paidAt          DateTime?   @db.DateTime(3)
+  createdAt       DateTime    @default(now()) @db.DateTime(3)
+  updatedAt       DateTime    @updatedAt @db.DateTime(3)
+
+  items    OrderItem[]
+  payments Payment[]
+  voucher  Voucher?    @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([customerPhone])
+  @@index([voucherId])
+  @@index([paidAt])
+  @@index([orderType, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  Int      @id @default(autoincrement())
+  orderId             Int
+  menuItemId          Int?
+  nameSnapshot        String   @db.VarChar(140)
+  unitPriceSnapshot   Int
+  quantity            Int
+  optionsSnapshot     Json
+  optionsTotalPerUnit Int      @default(0)
+  lineTotal           Int
+  notes               String?  @db.VarChar(500)
+  createdAt           DateTime @default(now()) @db.DateTime(3)
+  updatedAt           DateTime @updatedAt @db.DateTime(3)
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+
+  @@index([menuItemId])
+  @@map("order_items")
+}
+
+// ---------------------------------------------------------------------------
+// Payments
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id                    Int           @id @default(autoincrement())
+  orderId               Int
+  method                PaymentMethod
+  status                PaymentStatus @default(PENDING)
+  amount                Int
+  expiresAt             DateTime      @db.DateTime(3)
+  paidAt                DateTime?     @db.DateTime(3)
+  cashMethod            CashMethod?
+  cashReceived          Int?
+  changeAmount          Int?
+  receivedByUserId      Int?
+  midtransOrderId       String?       @unique @db.VarChar(80)
+  snapToken             String?       @db.VarChar(500)
+  redirectUrl           String?       @db.VarChar(500)
+  paymentType           String?       @db.VarChar(40)
+  midtransTransactionId String?       @db.VarChar(64)
+  rawNotification       Json?
+  createdAt             DateTime      @default(now()) @db.DateTime(3)
+  updatedAt             DateTime      @updatedAt @db.DateTime(3)
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  receivedBy User? @relation("PaymentReceivedBy", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, status])
+  @@index([status, expiresAt])
+  @@index([method, status])
+  @@index([midtransTransactionId])
+  @@index([receivedByUserId])
+  @@map("payments")
+}

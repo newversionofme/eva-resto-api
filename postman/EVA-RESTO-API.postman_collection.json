@@ -1,0 +1,342 @@
+{
+  "info": {
+    "_postman_id": "7f3b9c1e-eva-resto-tahap2",
+    "name": "EVA RESTO AND COFFEE API - Tahap 2 (Auth + User Admin)",
+    "description": "Koleksi siap pakai untuk endpoint yang SUDAH aktif: /health, /auth/*, /admin/users/*.\n\nPENTING SEBELUM PAKAI:\n1. Nyalakan MySQL: docker start eva-resto-mysql  (port 3307)\n2. Jalankan server dengan Node >= 20: nvm use 22 && npm run dev  -> http://127.0.0.1:4000/api\n3. Postman > Settings > Requests > 'Automatically persist cookies' = ON, karena refresh token dikirim sebagai cookie httpOnly (Path=/api/auth).\n4. Urutan pakai: klik 'Login (ADMIN)' -> token tersimpan otomatis ke variabel {{accessToken}} -> baru panggil /auth/me dan /admin/users/*.\n\nRate limit: login 5x/15 menit per IP+email, global 100x/menit per IP.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:4000/api", "type": "string" },
+    { "key": "rootUrl", "value": "http://127.0.0.1:4000", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "adminEmail", "value": "admin@evaresto.test", "type": "string" },
+    { "key": "adminPassword", "value": "SeedAdmin2026", "type": "string" },
+    { "key": "cashierEmail", "value": "kasir@evaresto.test", "type": "string" },
+    { "key": "cashierPassword", "value": "SeedKasir2026", "type": "string" },
+    { "key": "newUserEmail", "value": "kasir02@evaresto.test", "type": "string" },
+    { "key": "userId", "value": "2", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "00 - System",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "request": {
+            "auth": "noauth",
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] },
+            "description": "Liveness + cek koneksi DB. Bebas rate limit. Expected: 200 dengan database:\"up\"."
+          }
+        },
+        {
+          "name": "GET /health (alias root)",
+          "request": {
+            "auth": "noauth",
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{rootUrl}}/health", "host": ["{{rootUrl}}"], "path": ["health"] },
+            "description": "Alias singkat untuk monitoring di luar prefix /api."
+          }
+        },
+        {
+          "name": "GET /api/menu (belum dibuat - Expected 404)",
+          "request": {
+            "auth": "noauth",
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/menu", "host": ["{{baseUrl}}"], "path": ["menu"] },
+            "description": "Katalog menu baru ada di Tahap 3. Sekarang harus 404 NOT_FOUND dengan pesan Bahasa Indonesia."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Auth",
+      "item": [
+        {
+          "name": "POST /auth/login (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "if (body && body.data && body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "  console.log('accessToken tersimpan otomatis ke variabel koleksi');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Klik ini DULU sebelum request terautentikasi. Access token masuk body + collection variable; refresh token hanya lewat cookie httpOnly."
+          }
+        },
+        {
+          "name": "POST /auth/login (CASHIER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "if (body && body.data && body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cashierEmail}}\",\n  \"password\": \"{{cashierPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Setelah login ini, panggil GET /admin/users -> harus 403 FORBIDDEN karena role CASHIER."
+          }
+        },
+        {
+          "name": "POST /auth/login - password salah (Expected 401)",
+          "request": {
+            "auth": "noauth",
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"passwordsalah123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Awas: ikut menghitung rate limit login 5x/15 menit per IP+email."
+          }
+        },
+        {
+          "name": "POST /auth/login - field asing (Expected 400)",
+          "request": {
+            "auth": "noauth",
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"isAdmin\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Validator memakai z.strict(): field tak dikenal ditolak dengan VALIDATION_ERROR."
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] },
+            "description": "Warisi header Authorization: Bearer {{accessToken}} dari koleksi."
+          }
+        },
+        {
+          "name": "GET /auth/me - tanpa token (Expected 401)",
+          "request": {
+            "auth": "noauth",
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] },
+            "description": "Expected: 401 UNAUTHENTICATED."
+          }
+        },
+        {
+          "name": "POST /auth/refresh (rotasi via cookie)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "if (body && body.data && body.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": "noauth",
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Refresh token dibaca dari cookie httpOnly, BUKAN dari body, jadi body harus {} kosong. Kalau cookie token lama dipakai ulang -> semua sesi user dicabut (401)."
+          }
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "auth": "noauth",
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Mencabut sesi + menghapus cookie. Idempoten: dipanggil tanpa sesi tetap 200."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Admin: Manajemen User (ADMIN only)",
+      "item": [
+        {
+          "name": "GET /admin/users (list + pagination)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            },
+            "description": "Expected 200 dengan meta { page, limit, totalItems, totalPages, hasNextPage, hasPrevPage }."
+          }
+        },
+        {
+          "name": "GET /admin/users (filter role + pencarian q)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?role=CASHIER&isActive=true&q=kasir&limit=2",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users"],
+              "query": [
+                { "key": "role", "value": "CASHIER" },
+                { "key": "isActive", "value": "true" },
+                { "key": "q", "value": "kasir" },
+                { "key": "limit", "value": "2" }
+              ]
+            },
+            "description": "q mencari di nama/email. isActive hanya menerima 'true'/'false'."
+          }
+        },
+        {
+          "name": "POST /admin/users (buat user) -> simpan userId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "if (body && body.data && body.data.user) {",
+                  "  pm.collectionVariables.set('userId', String(body.data.user.id));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kasir 02\",\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"PasswordKasir02\",\n  \"role\": \"CASHIER\",\n  \"isActive\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/admin/users", "host": ["{{baseUrl}}"], "path": ["admin", "users"] },
+            "description": "Aturan password: minimal 8 karakter, harus ada huruf + angka. Email duplikat -> 409. Kalau sudah pernah dibuat, request ini 409 CONFLICT (normal)."
+          }
+        },
+        {
+          "name": "GET /admin/users/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users", "{{userId}}"]
+            },
+            "description": "Expected 200; id tak dikenal -> 404 USER_NOT_FOUND."
+          }
+        },
+        {
+          "name": "PATCH /admin/users/:id (ubah / reset password)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kasir 02 Direname\",\n  \"isActive\": false,\n  \"password\": \"PasswordBaru123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users", "{{userId}}"]
+            },
+            "description": "Semua field opsional tapi minimal satu wajib diisi (kalau {} -> 400). Mengubah isActive=false atau password mencabut refresh token user itu."
+          }
+        },
+        {
+          "name": "DELETE /admin/users/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "users", "{{userId}}"]
+            },
+            "description": "Expected 200 { deleted: true }. Menghapus akun sendiri -> 409 CONFLICT 'Anda tidak bisa menghapus akun sendiri'."
+          }
+        },
+        {
+          "name": "GET /admin/users - pakai token CASHIER (Expected 403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/admin/users", "host": ["{{baseUrl}}"], "path": ["admin", "users"] },
+            "description": "Jalankan 'POST /auth/login (CASHIER)' lebih dulu, lalu request ini harus 403 FORBIDDEN 'Hanya role ADMIN yang dapat mengakses bagian ini'."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.postman/
+uploads/*
+!uploads/.gitkeep
+coverage/
+dist/
+*.log
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/
+.prisma/
